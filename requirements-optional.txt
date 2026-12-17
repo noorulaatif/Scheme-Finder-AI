@@ -1,0 +1,4 @@
+# OPTIONAL: local embeddings without an API key.
+# Heavy install (~1.5-2 GB with PyTorch). Works locally, but it is NOT
+# recommended on Streamlit Community Cloud - use Gemini embeddings there.
+sentence-transformers>=3.0,<6
