@@ -1,6 +1,7 @@
 # 🏛️ Scheme Finder AI — India + Tamil Nadu Government Schemes Expert
 
 A **Retrieval-Augmented Generation (RAG)** chat app built with **Streamlit**, **Google Gemini**, **ChromaDB** and **PyMuPDF** (the "AI Government Scheme Finder — Chat With Your Documents" project, upgraded to the Scheme Finder AI rules).
+**live demo**: https://scheme-finder-ai-0.streamlit.app/
 
 Scheme Finder AI answers **only from ONE PDF file: `ALL_SCHEMES_FINAL.pdf`** (21 pages, 91 chunks, 80 schemes: 60 Central Government + 20 Tamil Nadu Government, Tamil + English). It replies in **full Tanglish** or **full English** without mixing, suggests the **best 3 schemes** after a short 3-question profile check, and shows the exact source pages. If the answer is not in the PDF, it replies exactly:
 
