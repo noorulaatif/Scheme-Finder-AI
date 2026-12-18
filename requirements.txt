@@ -2,7 +2,7 @@
 # Compatible with Python 3.10 - 3.13 and Streamlit Community Cloud.
 
 streamlit>=1.40,<2
-google-genai>=1.0,<3
+openai>=1.0,<2
 pymupdf>=1.24,<3
 chromadb>=0.5,<2
 numpy>=1.26,<3

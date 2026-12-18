@@ -8,7 +8,7 @@ details before suggesting the best 3 schemes from the single PDF:
     3. Student / Vivasayi / Business / Velai?  (occupation)
 
 Everything here is pure and deterministic so it can be unit-tested without
-calling the Gemini API.
+calling the NVIDIA API.
 """
 
 from __future__ import annotations
@@ -320,7 +320,7 @@ def profile_summary(profile: Profile, language: str = TANGLISH) -> str:
 
 
 def format_profile_for_prompt(profile: Profile) -> str:
-    """Profile block sent to Gemini, with English + Tanglish labels."""
+    """Profile block sent to NVIDIA, with English + Tanglish labels."""
     lines: list[str] = []
     if profile.gender:
         lines.append(

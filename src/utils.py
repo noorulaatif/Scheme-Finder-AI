@@ -92,7 +92,7 @@ def call_with_retry(
     *,
     attempts: int = 3,
     base_delay: float = 2.0,
-    label: str = "Gemini API",
+    label: str = "NVIDIA API",
 ) -> T:
     """Run an API call, retrying only transient failures with backoff."""
     last_error: BaseException | None = None

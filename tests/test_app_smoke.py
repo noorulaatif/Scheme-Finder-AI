@@ -5,7 +5,7 @@ guard ("First PDF upload pannunga") and the required sidebar controls. The
 three onboarding tests assume ``data/ALL_SCHEMES_FINAL.pdf`` is absent (they
 are skipped if you have already placed your PDF there). The sidebar-controls
 test hides any API key so it stays offline even when the real PDF is present
-(the app fails fast at index time without calling Gemini).
+(the app fails fast at index time without calling NVIDIA).
 """
 
 from __future__ import annotations
@@ -58,9 +58,9 @@ def test_example_question_without_pdf_shows_friendly_error() -> None:
 
 def test_sidebar_controls_have_required_ranges(monkeypatch: pytest.MonkeyPatch) -> None:
     # Keep the test offline even if data/ALL_SCHEMES_FINAL.pdf is present:
-    # an empty key makes indexing fail fast before any Gemini call, while the
+    # an empty key makes indexing fail fast before any NVIDIA call, while the
     # sidebar and example buttons still render.
-    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("NVIDIA_API_KEY", "")
     at = AppTest.from_file(APP_FILE, default_timeout=30)
     at.run()
 

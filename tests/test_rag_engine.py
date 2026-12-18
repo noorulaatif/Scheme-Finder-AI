@@ -67,9 +67,10 @@ class FakeClient:
         # A single response object or a sequence of responses (retry tests).
         self.responses = list(response) if isinstance(response, (list, tuple)) else [response]
         self.calls: list[dict] = []
-        self.models = SimpleNamespace(generate_content=self._generate)
+        # Mock the OpenAI client structure: client.chat.completions.create
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
 
-    def _generate(self, **kwargs):
+    def _create(self, **kwargs):
         self.calls.append(kwargs)
         index = min(len(self.calls) - 1, len(self.responses) - 1)
         return self.responses[index]
@@ -78,15 +79,17 @@ class FakeClient:
 def make_response(payload, *, prompt_tokens=100, output_tokens=50, thoughts=0, finish_reason="STOP"):
     text = payload if isinstance(payload, str) else json.dumps(payload)
     usage = SimpleNamespace(
-        prompt_token_count=prompt_tokens,
-        candidates_token_count=output_tokens,
-        thoughts_token_count=thoughts,
-        total_token_count=prompt_tokens + output_tokens + thoughts,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=output_tokens,
+        total_tokens=prompt_tokens + output_tokens + thoughts,
     )
+    # OpenAI response format: ChatCompletion with choices containing message.content
     return SimpleNamespace(
-        text=text,
-        usage_metadata=usage,
-        candidates=[SimpleNamespace(finish_reason=finish_reason)],
+        choices=[SimpleNamespace(
+            message=SimpleNamespace(content=text),
+            finish_reason=finish_reason,
+        )],
+        usage=usage,
     )
 
 
@@ -142,7 +145,7 @@ def english_fields_payload() -> dict:
 def make_engine(response, *, vector=None, store=None, document_chunks=None):
     client = FakeClient(response)
     engine = RAGEngine(
-        model="gemini-3.5-flash-lite",
+        model="nvidia/nemotron-3-ultra",
         embedder=FakeEmbedder(vector or [1.0, 0.0, 0.0]),
         store=store if store is not None else make_store(),
         client=client,
@@ -184,23 +187,25 @@ def test_grounded_answer_uses_only_retrieved_context() -> None:
     assert answer.usage.total_tokens == 150
 
     # Only the top-1 retrieved chunk may be sent to the model.
-    sent_prompt = client.calls[0]["contents"]
+    # OpenAI API: messages[0] is system, messages[1] is user prompt
+    sent_messages = client.calls[0]["messages"]
+    sent_prompt = sent_messages[1]["content"]
     assert "Pudhumai Penn" in sent_prompt
     assert "[Source 1 | Page 2]" in sent_prompt
     assert "Health Helpline" not in sent_prompt
 
-    sent_config = client.calls[0]["config"]
-    assert sent_config.system_instruction.startswith(
+    sent_system = sent_messages[0]["content"]
+    assert sent_system.startswith(
         'You are "Scheme Finder AI" - India + Tamil Nadu Government Schemes Expert.'
     )
     assert (
         "You are a helpful Government Scheme Assistant. Answer ONLY from given context. Do not add extra info."
-        in sent_config.system_instruction
+        in sent_system
     )
-    assert "ALL_SCHEMES_FINAL.pdf" in sent_config.system_instruction
-    assert sent_config.temperature == 0.2
-    assert sent_config.max_output_tokens == 700
-    assert sent_config.response_mime_type == "application/json"
+    assert "ALL_SCHEMES_FINAL.pdf" in sent_system
+    assert client.calls[0]["temperature"] == 0.2
+    assert client.calls[0]["max_tokens"] == 700
+    assert client.calls[0]["response_format"] == {"type": "json_object"}
 
 
 def test_english_question_sends_english_answer_language_block() -> None:
@@ -209,7 +214,7 @@ def test_english_question_sends_english_answer_language_block() -> None:
 
     assert answer.language == "english"
     assert len(client.calls) == 1
-    prompt = client.calls[0]["contents"]
+    prompt = client.calls[0]["messages"][1]["content"]
     assert "ANSWER LANGUAGE: English." in prompt
     assert "ANSWER LANGUAGE: Tanglish" not in prompt
     assert "Do not use Tamil or Tanglish words." in prompt
@@ -228,7 +233,7 @@ def test_tanglish_question_sends_tanglish_answer_language_block() -> None:
     # A fully Tanglish payload passes the language check: no corrective retry.
     assert len(client.calls) == 1
     assert answer.warning is None
-    prompt = client.calls[0]["contents"]
+    prompt = client.calls[0]["messages"][1]["content"]
     assert "ANSWER LANGUAGE: Tanglish" in prompt
     assert "Do not write Tamil script." in prompt
     assert "Do not answer in full English sentences." in prompt
@@ -270,7 +275,7 @@ def test_profile_mode_includes_profile_block_and_caps_to_three_schemes() -> None
     assert answer.found is True
     assert len(answer.schemes) == 3
     assert len(client.calls) == 1
-    prompt = client.calls[0]["contents"]
+    prompt = client.calls[0]["messages"][1]["content"]
     assert "USER PROFILE (already collected from the user):" in prompt
     assert "- Gender: Female (Pen)" in prompt
     assert "- Age: 18" in prompt
@@ -590,8 +595,8 @@ def test_english_fields_in_tanglish_answer_trigger_one_corrective_retry() -> Non
     answer = engine.answer("Pudhumai Penn scheme?", language="tanglish", top_k=1)
 
     assert len(client.calls) == 2
-    first_prompt = client.calls[0]["contents"]
-    retry_prompt = client.calls[1]["contents"]
+    first_prompt = client.calls[0]["messages"][1]["content"]
+    retry_prompt = client.calls[1]["messages"][1]["content"]
     assert "CORRECTION FOR THIS REWRITE:" not in first_prompt
     assert "CORRECTION FOR THIS REWRITE:" in retry_prompt
     assert "LANGUAGE CHECK FAILED for: benefits, eligibility." in retry_prompt
@@ -624,7 +629,7 @@ def test_tamil_script_draft_quotes_offending_words_in_rewrite_prompt() -> None:
     answer = engine.answer("12th mudichiten, enna scholarship kedaikum?", language="tanglish", top_k=1)
 
     assert len(client.calls) == 2
-    retry_prompt = client.calls[1]["contents"]
+    retry_prompt = client.calls[1]["messages"][1]["content"]
     assert "These Tamil-script words appeared in the draft: விவரங்கள்." in retry_prompt
     assert "LANGUAGE CHECK FAILED for: answer." in retry_prompt
     assert answer.warning is None
@@ -639,7 +644,7 @@ def test_tanglish_fields_in_english_answer_trigger_one_corrective_retry() -> Non
     answer = engine.answer("Pudhumai Penn scholarship?", language="english", top_k=1)
 
     assert len(client.calls) == 2
-    retry_prompt = client.calls[1]["contents"]
+    retry_prompt = client.calls[1]["messages"][1]["content"]
     assert "CORRECTION FOR THIS REWRITE:" in retry_prompt
     assert "LANGUAGE CHECK FAILED for: benefits." in retry_prompt
     assert "ANSWER LANGUAGE: English." in retry_prompt
@@ -742,7 +747,7 @@ def test_profile_retrieval_prefers_answer_language_and_expands_neighbours() -> N
         (16, 66), (16, 67), (16, 68), (19, 79)
     ]
     assert [round(s.score, 3) for s in answer_en.sources] == [1.0, 1.0, 1.0, 0.85]
-    prompt_en = client_en.calls[0]["contents"]
+    prompt_en = client_en.calls[0]["messages"][1]["content"]
     assert "[Source 1 | Page 16]" in prompt_en
     assert "New house built for people without house." in prompt_en
     assert "TAMIL PUDHALVAN THITTAM" in prompt_en
@@ -781,7 +786,7 @@ def test_profile_retrieval_uses_wider_pool_and_minimum_five_anchors() -> None:
         )
     )
     engine = RAGEngine(
-        model="gemini-3.5-flash-lite",
+        model="nvidia/nemotron-3-ultra",
         embedder=FakeEmbedder([1.0, 0.0, 0.0]),
         store=store,
         client=client,
@@ -816,7 +821,7 @@ def test_normal_question_keeps_strict_top_k_without_language_rerank_or_expansion
     ]
     client = FakeClient(make_response(grounded_payload()))
     engine = RAGEngine(
-        model="gemini-3.5-flash-lite",
+        model="nvidia/nemotron-3-ultra",
         embedder=FakeEmbedder([1.0, 0.0, 0.0]),
         store=store,
         client=client,

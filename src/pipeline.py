@@ -46,7 +46,7 @@ def build_pipeline(
     embedder = create_embedder(embedding_backend, api_key=api_key)
 
     # Step 4: prepare the in-memory vector database.
-    short_backend = "st" if embedding_backend == "sentence-transformers" else "gem"
+    short_backend = "st" if embedding_backend == "sentence-transformers" else "nv"
     collection_name = f"schemes_{document.sha256[:16]}_{short_backend}"
     store = build_vector_store([], [], collection_name, prefer_chroma=prefer_chroma)
 

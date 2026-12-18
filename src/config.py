@@ -20,6 +20,11 @@ APP_TAGLINE = "India + Tamil Nadu Government Schemes Expert"
 APP_VERSION = "2.0.0"
 
 # ---------------------------------------------------------------------------
+# NVIDIA NIM API Configuration
+# ---------------------------------------------------------------------------
+NVIDIA_API_BASE_URL = "https://integrate.api.nvidia.com/v1"
+
+# ---------------------------------------------------------------------------
 # Single-PDF lock: Scheme Finder AI answers from this one file only.
 # ---------------------------------------------------------------------------
 ALLOWED_PDF_FILENAME = "ALL_SCHEMES_FINAL.pdf"
@@ -67,36 +72,40 @@ DEFAULT_MAX_OUTPUT_TOKENS = 800
 MIN_OUTPUT_TOKENS = 100
 MAX_OUTPUT_TOKENS = 1000
 
-DEFAULT_CHAT_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_CHAT_MODEL = "nvidia/nemotron-3-ultra"
 
 # Prices are US$ per 1,000,000 tokens (published list prices, used for the
-# in-app estimate only). Update these values if Google changes its pricing.
-# NOTE: Gemini 2.5 / 2.0 models are no longer available to new API keys
-# (they return 404 NOT_FOUND), so only current, live-verified models are listed.
+# in-app estimate only). NVIDIA NIM API offers free tier access.
+# Update these values if NVIDIA changes its pricing.
 CHAT_MODELS: dict[str, dict[str, object]] = {
-    "gemini-3.5-flash-lite": {
-        "label": "Gemini 3.5 Flash-Lite (recommended)",
-        "input_usd_per_mtok": 0.30,
-        "output_usd_per_mtok": 2.50,
+    "nvidia/nemotron-3-ultra": {
+        "label": "Nemotron 3 Ultra (recommended)",
+        "input_usd_per_mtok": 0.00,
+        "output_usd_per_mtok": 0.00,
     },
-    "gemini-3.1-flash-lite": {
-        "label": "Gemini 3.1 Flash-Lite (lowest cost)",
-        "input_usd_per_mtok": 0.25,
-        "output_usd_per_mtok": 1.50,
+    "nvidia/llama-3.1-nemotron-70b-instruct": {
+        "label": "Llama 3.1 Nemotron 70B Instruct",
+        "input_usd_per_mtok": 0.00,
+        "output_usd_per_mtok": 0.00,
+    },
+    "meta/llama-3.1-70b-instruct": {
+        "label": "Llama 3.1 70B Instruct",
+        "input_usd_per_mtok": 0.00,
+        "output_usd_per_mtok": 0.00,
     },
 }
 
-DEFAULT_EMBEDDING_BACKEND = "gemini"
+DEFAULT_EMBEDDING_BACKEND = "nvidia"
 EMBEDDING_BACKENDS = {
-    "gemini": "Google Gemini embeddings (recommended)",
+    "nvidia": "NVIDIA NIM embeddings (recommended)",
     "sentence-transformers": "Sentence-Transformers (local, optional)",
 }
-GEMINI_EMBEDDING_MODEL = "gemini-embedding-001"
-GEMINI_EMBEDDING_DIM = 768
+NVIDIA_EMBEDDING_MODEL = "nvidia/nv-embed-v1"
+NVIDIA_EMBEDDING_DIM = 4096
 SENTENCE_TRANSFORMER_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
-# Gemini embeddings list price (also an estimate in this demo).
-EMBEDDING_PRICE_USD_PER_MTOK = 0.15
+# NVIDIA embeddings price (free tier on NVIDIA NIM API)
+EMBEDDING_PRICE_USD_PER_MTOK = 0.00
 
 # ---------------------------------------------------------------------------
 # Cost tracker

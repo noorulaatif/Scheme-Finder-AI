@@ -2,7 +2,7 @@
 
 Flow for every question:
     question -> query embedding -> top-K cosine search -> similarity gate
-    -> prompt containing ONLY the retrieved chunks -> Gemini structured JSON
+    -> prompt containing ONLY the retrieved chunks -> NVIDIA structured JSON
     -> scheme-name cleanup + grounding check -> output-language check
     (one corrective rewrite at most) -> final answer object
 
@@ -41,14 +41,14 @@ from src.utils import call_with_retry, normalize_for_match, truncate
 from src.vector_store import RetrievedChunk, VectorStore
 
 try:
-    from google import genai
-    from google.genai import types
+    from openai import OpenAI
+    from openai.types.chat import ChatCompletion
 except ImportError as exc:  # pragma: no cover
-    genai = None  # type: ignore[assignment]
-    types = None  # type: ignore[assignment]
-    _GENAI_IMPORT_ERROR: Exception | None = exc
+    OpenAI = None  # type: ignore[assignment]
+    ChatCompletion = None  # type: ignore[assignment]
+    _OPENAI_IMPORT_ERROR: Exception | None = exc
 else:
-    _GENAI_IMPORT_ERROR = None
+    _OPENAI_IMPORT_ERROR = None
 
 
 class RAGError(RuntimeError):
@@ -205,7 +205,7 @@ def _to_bool(value: Any) -> bool:
 def localize_missing_label(text: str, language: str) -> str:
     """Keep the "not mentioned" label in the answer language (no mixing).
 
-    Gemini occasionally copies the English label into a Tanglish answer (or the
+    NVIDIA occasionally copies the English label into a Tanglish answer (or the
     other way round), so the server normalises it deterministically.
     """
     if not text:
@@ -426,41 +426,33 @@ def find_wrong_language_fields(
     return issues
 
 
-def _extract_usage(response: Any) -> TokenUsage:
-    usage = getattr(response, "usage_metadata", None)
+def _extract_usage(response: ChatCompletion) -> TokenUsage:
+    usage = response.usage
     if usage is None:
         return TokenUsage()
-    prompt = int(getattr(usage, "prompt_token_count", 0) or 0)
-    output = int(getattr(usage, "candidates_token_count", 0) or 0)
-    thoughts = int(getattr(usage, "thoughts_token_count", 0) or 0)
+    prompt = int(getattr(usage, "prompt_tokens", 0) or 0)
+    output = int(getattr(usage, "completion_tokens", 0) or 0)
+    thoughts = 0  # OpenAI doesn't provide thought tokens
     return TokenUsage(prompt_tokens=prompt, output_tokens=output, thoughts_tokens=thoughts)
 
 
-def _extract_finish_reason(response: Any) -> str:
-    candidates = getattr(response, "candidates", None) or []
-    if not candidates:
+def _extract_finish_reason(response: ChatCompletion) -> str:
+    choices = response.choices
+    if not choices:
         return ""
-    reason = getattr(candidates[0], "finish_reason", "")
+    reason = getattr(choices[0], "finish_reason", "")
     return str(reason or "")
 
 
-def _response_text(response: Any) -> str:
-    try:
-        text = response.text
-    except Exception:  # noqa: BLE001 - SDK raises when a response was blocked
-        text = None
-    if text:
-        return str(text)
-    # Fallback: walk the candidate parts manually.
-    candidates = getattr(response, "candidates", None) or []
-    pieces: list[str] = []
-    for candidate in candidates:
-        content = getattr(candidate, "content", None)
-        for part in getattr(content, "parts", None) or []:
-            part_text = getattr(part, "text", None)
-            if part_text:
-                pieces.append(str(part_text))
-    return "".join(pieces)
+def _response_text(response: ChatCompletion) -> str:
+    choices = response.choices
+    if not choices:
+        return ""
+    message = choices[0].message
+    content = getattr(message, "content", None)
+    if content:
+        return str(content)
+    return ""
 
 
 # ---------------------------------------------------------------------------
@@ -485,15 +477,18 @@ class RAGEngine:
         self.document_chunks = list(document_chunks or [])
         self._client = client
         if self._client is None:
-            if _GENAI_IMPORT_ERROR is not None or genai is None:
+            if _OPENAI_IMPORT_ERROR is not None or OpenAI is None:
                 raise RAGError(
-                    "google-genai package install aagala. 'pip install -r requirements.txt' run pannunga."
+                    "openai package install aagala. 'pip install -r requirements.txt' run pannunga."
                 )
             if not api_key:
                 raise RAGError(
-                    "GEMINI_API_KEY kedaikkala. Streamlit secrets la GEMINI_API_KEY add pannunga."
+                    "NVIDIA_API_KEY kedaikkala. Streamlit secrets la NVIDIA_API_KEY add pannunga."
                 )
-            self._client = genai.Client(api_key=api_key)
+            self._client = OpenAI(
+                api_key=api_key,
+                base_url=config.NVIDIA_API_BASE_URL,
+            )
 
     # -- public API ---------------------------------------------------------
     def answer(
@@ -569,7 +564,7 @@ class RAGEngine:
             profile=profile_arg,
         )
 
-        # 3) Call Gemini with the strict system prompt ------------------------
+        # 3) Call NVIDIA with the strict system prompt ------------------------
         response = self._call_model(user_prompt, temperature, max_output_tokens)
         usage = _extract_usage(response)
         finish_reason = _extract_finish_reason(response)
@@ -577,7 +572,7 @@ class RAGEngine:
 
         if not raw_text:
             raise RAGError(
-                "Gemini empty response kuduthuchu (safety filter ah irukalam). "
+                "NVIDIA empty response kuduthuchu (safety filter ah irukalam). "
                 "Vera madhiri question try pannunga."
             )
 
@@ -586,7 +581,7 @@ class RAGEngine:
             "Response hit the Max Tokens limit and may be incomplete. "
             "Increase the Max Tokens slider if needed."
         )
-        if "MAX_TOKENS" in finish_reason.upper():
+        if "LENGTH" in finish_reason.upper() or "MAX_TOKENS" in finish_reason.upper():
             warnings.append(max_tokens_warning)
 
         # 4) Parse the structured JSON ---------------------------------------
@@ -648,7 +643,7 @@ class RAGEngine:
                 retry_parsed = parse_json_response(retry_raw) if retry_raw else None
                 if retry_parsed is not None:
                     parsed = retry_parsed
-                    if "MAX_TOKENS" in retry_finish.upper() and max_tokens_warning not in warnings:
+                    if ("LENGTH" in retry_finish.upper() or "MAX_TOKENS" in retry_finish.upper()) and max_tokens_warning not in warnings:
                         warnings.append(max_tokens_warning)
                     still_wrong = self._language_issues(parsed, lang, context)
                     if still_wrong:
@@ -675,13 +670,13 @@ class RAGEngine:
         )
 
     # -- internals ----------------------------------------------------------
-    def _call_model(self, user_prompt: str, temperature: float, max_output_tokens: int) -> Any:
+    def _call_model(self, user_prompt: str, temperature: float, max_output_tokens: int) -> ChatCompletion:
         try:
             return self._generate(user_prompt, temperature, max_output_tokens)
         except RAGError:
             raise
         except Exception as exc:  # noqa: BLE001
-            raise RAGError(f"Gemini API call fail aachu: {exc}") from exc
+            raise RAGError(f"NVIDIA API call fail aachu: {exc}") from exc
 
     def _profile_retrieval(
         self,
@@ -876,31 +871,23 @@ class RAGEngine:
             language=lang,
         )
 
-    def _generate(self, user_prompt: str, temperature: float, max_output_tokens: int) -> Any:
-        if types is None:
-            raise RAGError("google-genai types unavailable.")
-
-        config_kwargs: dict[str, Any] = {
-            "system_instruction": SYSTEM_PROMPT,
-            "temperature": temperature,
-            "max_output_tokens": max_output_tokens,
-            "response_mime_type": "application/json",
-            "response_schema": RESPONSE_SCHEMA,
-        }
-
-        # Note: no thinking_config is sent. The recommended Flash-Lite models
-        # do not emit thought tokens, and newer models reject thinking_budget=0
-        # with 400 INVALID_ARGUMENT. Any thought tokens a model does report are
-        # still read from usage_metadata and billed as output by the CostTracker.
+    def _generate(self, user_prompt: str, temperature: float, max_output_tokens: int) -> ChatCompletion:
+        # Build messages for OpenAI-compatible API
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ]
 
         def call():
-            return self._client.models.generate_content(
+            return self._client.chat.completions.create(
                 model=self.model,
-                contents=user_prompt,
-                config=types.GenerateContentConfig(**config_kwargs),
+                messages=messages,
+                temperature=temperature,
+                max_tokens=max_output_tokens,
+                response_format={"type": "json_object"},
             )
 
-        return call_with_retry(call, label="Gemini generation")
+        return call_with_retry(call, label="NVIDIA generation")
 
 
 def fallback_answer(

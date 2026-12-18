@@ -1,6 +1,6 @@
 """Embedding providers (Objective 2, step 3).
 
-Primary provider: Google Gemini embeddings (multilingual, good for Tanglish
+Primary provider: NVIDIA NIM embeddings (multilingual, good for Tanglish
 queries against English source text). Optional provider: Sentence-Transformers
 for fully local, key-free experiments.
 """
@@ -15,14 +15,12 @@ from src import config
 from src.utils import call_with_retry, estimate_tokens
 
 try:
-    from google import genai
-    from google.genai import types
+    from openai import OpenAI
 except ImportError as exc:  # pragma: no cover
-    genai = None  # type: ignore[assignment]
-    types = None  # type: ignore[assignment]
-    _GENAI_IMPORT_ERROR: Exception | None = exc
+    OpenAI = None  # type: ignore[assignment]
+    _OPENAI_IMPORT_ERROR: Exception | None = exc
 else:
-    _GENAI_IMPORT_ERROR = None
+    _OPENAI_IMPORT_ERROR = None
 
 
 class EmbeddingError(RuntimeError):
@@ -61,60 +59,56 @@ class BaseEmbedder(ABC):
         ...
 
 
-class GeminiEmbedder(BaseEmbedder):
-    backend_name = "Gemini embeddings"
+class NVIDIAEmbedder(BaseEmbedder):
+    backend_name = "NVIDIA NIM embeddings"
 
     def __init__(
         self,
         api_key: str | None,
-        model: str = config.GEMINI_EMBEDDING_MODEL,
-        dimension: int = config.GEMINI_EMBEDDING_DIM,
+        model: str = config.NVIDIA_EMBEDDING_MODEL,
+        dimension: int = config.NVIDIA_EMBEDDING_DIM,
         batch_size: int = 50,
     ) -> None:
         super().__init__()
-        if _GENAI_IMPORT_ERROR is not None or genai is None:
+        if _OPENAI_IMPORT_ERROR is not None or OpenAI is None:
             raise EmbeddingError(
-                "google-genai package install aagala. 'pip install -r requirements.txt' run pannunga."
+                "openai package install aagala. 'pip install -r requirements.txt' run pannunga."
             )
         if not api_key:
             raise EmbeddingError(
-                "GEMINI_API_KEY kedaikkala. Streamlit secrets (.streamlit/secrets.toml) "
-                "la GEMINI_API_KEY add pannunga."
+                "NVIDIA_API_KEY kedaikkala. Streamlit secrets (.streamlit/secrets.toml) "
+                "la NVIDIA_API_KEY add pannunga."
             )
         self.model_name = model
         self.dimension = dimension
         self.batch_size = batch_size
-        self._client = genai.Client(api_key=api_key)
+        self._client = OpenAI(
+            api_key=api_key,
+            base_url=config.NVIDIA_API_BASE_URL,
+        )
 
-    def _embed_batch(self, batch: list[str], task_type: str) -> list[list[float]]:
+    def _embed_batch(self, batch: list[str]) -> list[list[float]]:
         def call():
-            return self._client.models.embed_content(
+            return self._client.embeddings.create(
                 model=self.model_name,
-                contents=batch,
-                config=types.EmbedContentConfig(
-                    task_type=task_type,
-                    output_dimensionality=self.dimension,
-                ),
+                input=batch,
+                encoding_format="float",
             )
 
         try:
-            response = call_with_retry(call, label="Gemini embeddings")
+            response = call_with_retry(call, label="NVIDIA embeddings")
         except Exception as exc:  # noqa: BLE001
-            raise EmbeddingError(f"Gemini embedding API call fail aachu: {exc}") from exc
+            raise EmbeddingError(f"NVIDIA embedding API call fail aachu: {exc}") from exc
 
-        embeddings = getattr(response, "embeddings", None) or []
+        embeddings = response.data
         if len(embeddings) != len(batch):
             raise EmbeddingError(
                 f"Embedding count mismatch: expected {len(batch)}, got {len(embeddings)}."
             )
 
-        # Google reports per-embedding token counts in ``statistics``.
         vectors: list[list[float]] = []
         for item in embeddings:
-            statistics = getattr(item, "statistics", None)
-            if statistics is not None:
-                self.last_token_count += int(getattr(statistics, "token_count", 0) or 0)
-            vectors.append(_normalise(item.values))
+            vectors.append(_normalise(item.embedding))
         return vectors
 
     def embed_documents(
@@ -132,12 +126,12 @@ class GeminiEmbedder(BaseEmbedder):
         total = len(texts)
         for start in range(0, total, self.batch_size):
             batch = list(texts[start : start + self.batch_size])
-            vectors.extend(self._embed_batch(batch, task_type="RETRIEVAL_DOCUMENT"))
+            vectors.extend(self._embed_batch(batch))
             self.last_character_count += sum(len(text) for text in batch)
             if progress_callback:
                 progress_callback(min(start + len(batch), total), total)
 
-        # If Google did not report token counts, estimate them.
+        # Estimate token counts if not provided
         if self.last_token_count == 0:
             self.last_token_count = estimate_tokens(" ".join(texts))
         return vectors
@@ -145,7 +139,7 @@ class GeminiEmbedder(BaseEmbedder):
     def embed_query(self, text: str) -> list[float]:
         if not text or not text.strip():
             raise EmbeddingError("Kelvi empty ah irukku.")
-        vectors = self._embed_batch([text], task_type="RETRIEVAL_QUERY")
+        vectors = self._embed_batch([text])
         return vectors[0]
 
 
@@ -161,7 +155,7 @@ class SentenceTransformerEmbedder(BaseEmbedder):
             raise EmbeddingError(
                 "sentence-transformers install aagala. Optional install: "
                 "'pip install -r requirements-optional.txt'. Streamlit Cloud ku "
-                "Gemini embeddings recommend pannuren."
+                "NVIDIA embeddings recommend pannuren."
             ) from exc
 
         try:
@@ -214,9 +208,9 @@ def create_embedder(
     backend: str,
     *,
     api_key: str | None = None,
-    gemini_model: str = config.GEMINI_EMBEDDING_MODEL,
+    nvidia_model: str = config.NVIDIA_EMBEDDING_MODEL,
     sentence_transformer_model: str = config.SENTENCE_TRANSFORMER_MODEL,
 ) -> BaseEmbedder:
     if backend == "sentence-transformers":
         return SentenceTransformerEmbedder(sentence_transformer_model)
-    return GeminiEmbedder(api_key=api_key, model=gemini_model)
+    return NVIDIAEmbedder(api_key=api_key, model=nvidia_model)

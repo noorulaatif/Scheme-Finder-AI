@@ -16,7 +16,7 @@ def test_token_usage_counts_thought_tokens_as_output() -> None:
 def test_chat_cost_math() -> None:
     tracker = CostTracker(usd_to_inr=88.0)
     usage = TokenUsage(prompt_tokens=1000, output_tokens=400, thoughts_tokens=100)
-    cost = tracker.add_chat(usage, input_usd_per_mtok=0.30, output_usd_per_mtok=2.50, model="gemini-3.5-flash-lite")
+    cost = tracker.add_chat(usage, input_usd_per_mtok=0.30, output_usd_per_mtok=2.50, model="nvidia/nemotron-3-ultra")
 
     # 1000 * 0.30/1M + 500 * 2.50/1M = 0.0003 + 0.00125 = 0.00155
     assert cost == 0.00155
@@ -51,9 +51,10 @@ def test_chat_model_catalog_is_consistent() -> None:
     assert config.DEFAULT_CHAT_MODEL in config.CHAT_MODELS
     for key, info in config.CHAT_MODELS.items():
         input_rate, output_rate = config.get_chat_pricing(key)
-        assert input_rate > 0 and output_rate > 0
+        assert input_rate >= 0 and output_rate >= 0  # NVIDIA NIM offers free tier
         assert str(info["label"])
-    assert config.get_chat_pricing(config.DEFAULT_CHAT_MODEL) == (0.30, 2.50)
+    # NVIDIA models are free on NVIDIA NIM API
+    assert config.get_chat_pricing(config.DEFAULT_CHAT_MODEL) == (0.00, 0.00)
 
 
 def test_helpers() -> None:

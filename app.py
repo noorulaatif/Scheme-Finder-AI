@@ -1,8 +1,8 @@
 """AI Government Scheme Finder — Chat With Your Documents.
 
 Streamlit front-end for the RAG pipeline:
-    PDF -> PyMuPDF -> 500/50 chunks -> Gemini embeddings -> in-memory vector DB
-    -> top-K semantic search -> Gemini LLM (strictly grounded) -> answer + sources
+    PDF -> PyMuPDF -> 500/50 chunks -> NVIDIA embeddings -> in-memory vector DB
+    -> top-K semantic search -> NVIDIA LLM (strictly grounded) -> answer + sources
 
 Run locally:  streamlit run app.py
 """
@@ -86,7 +86,7 @@ PDF_POLICY_MESSAGE = (
 def get_secret(name: str, default: str | None = None) -> str | None:
     """Read st.secrets first (Streamlit Cloud), then environment variables.
 
-    Equivalent to ``st.secrets["GEMINI_API_KEY"]`` but tolerant of a missing
+    Equivalent to ``st.secrets["NVIDIA_API_KEY"]`` but tolerant of a missing
     secrets.toml (for example during local development with a .env file).
     """
     try:
@@ -99,7 +99,7 @@ def get_secret(name: str, default: str | None = None) -> str | None:
     return value if value not in (None, "") else default
 
 
-API_KEY = get_secret("GEMINI_API_KEY")
+API_KEY = get_secret("NVIDIA_API_KEY")
 try:
     USD_TO_INR = float(get_secret("USD_TO_INR", str(config.DEFAULT_USD_TO_INR)) or config.DEFAULT_USD_TO_INR)
     if USD_TO_INR <= 0:
@@ -162,23 +162,23 @@ def resolve_source(uploaded: Any) -> tuple[bytes | None, str | None, str | None]
 def friendly_error(exc: BaseException) -> str:
     text = redact(str(exc), API_KEY).lower()
     if any(m in text for m in ("api key", "api_key", "unauthenticated", "permission_denied", "permission denied", " 403", "401")):
-        return "Gemini API key problem. GEMINI_API_KEY correct ah irukka nu check pannunga."
+        return "NVIDIA API key problem. NVIDIA_API_KEY correct ah irukka nu check pannunga."
     if any(m in text for m in ("429", "quota", "resource exhausted", "rate limit")):
-        return "Gemini quota mudinjiduchu (429). Konjam neram wait pannunga illa billing enable pannunga."
+        return "NVIDIA quota mudinjiduchu (429). Konjam neram wait pannunga illa billing enable pannunga."
     if "embedding" in text and ("404" in text or "not found" in text):
-        return "Gemini embedding model kedaikkala (404). src/config.py la GEMINI_EMBEDDING_MODEL check pannunga."
+        return "NVIDIA embedding model kedaikkala (404). src/config.py la NVIDIA_EMBEDDING_MODEL check pannunga."
     if "404" in text or "not found" in text:
-        return "Selected Gemini model kedaikkala (404). Advanced settings la vera model select pannunga."
+        return "Selected NVIDIA model kedaikkala (404). Advanced settings la vera model select pannunga."
     if "scanned" in text or "ocr" in text or "text kedaikkala" in text:
         return "PDF la text kedaikkala. Scanned PDF ah irundha OCR pannitu upload pannunga."
     if "password" in text:
         return "Password protected PDF. Password remove pannitu marubadiyum upload pannunga."
     if "sentence-transformers" in text or "local embedding" in text:
-        return "Local embedding model load aagala. Gemini backend select pannunga illa requirements-optional.txt install pannunga."
+        return "Local embedding model load aagala. NVIDIA backend select pannunga illa requirements-optional.txt install pannunga."
     if any(m in text for m in ("timeout", "deadline", "connection", "unavailable", "503", "502", "504", "500")):
-        return "Gemini API konjam busy ah irukku. Konjam neram kazhichu try pannunga."
-    if "gemini" in text:
-        return "Gemini API la problem. Konjam neram kazhichu try pannunga."
+        return "NVIDIA API konjam busy ah irukku. Konjam neram kazhichu try pannunga."
+    if "gemini" in text or "nvidia" in text:
+        return "NVIDIA API la problem. Konjam neram kazhichu try pannunga."
     return "Edho oru unexpected problem. Konjam neram kazhichu try pannunga."
 
 
@@ -399,7 +399,7 @@ HERO_HTML = (
 )
 
 FOOTER_HTML = (
-    '<div class="side-foot">Scheme Finder AI · Built with Streamlit, Google Gemini, ChromaDB and PyMuPDF.<br>'
+    '<div class="side-foot">Scheme Finder AI · Built with Streamlit, NVIDIA NIM, ChromaDB and PyMuPDF.<br>'
     f'Answers are generated only from {config.ALLOWED_PDF_FILENAME}. Always verify scheme details on official government portals.</div>'
 )
 
@@ -412,12 +412,12 @@ def render_sidebar() -> dict[str, Any]:
         st.markdown(
             '<div class="side-brand"><span class="side-logo">🏛️</span>'
             '<div><div class="side-title">Scheme Finder AI</div>'
-            '<div class="side-sub">Single PDF · Gemini · ChromaDB</div></div></div>',
+            '<div class="side-sub">Single PDF · NVIDIA · ChromaDB</div></div></div>',
             unsafe_allow_html=True,
         )
         if not API_KEY:
             st.warning(
-                "🔑 GEMINI_API_KEY illa. Streamlit Cloud → App settings → Secrets la "
+                "🔑 NVIDIA_API_KEY illa. Streamlit Cloud → App settings → Secrets la "
                 "add pannunga (local: `.env` file)."
             )
 
@@ -480,7 +480,7 @@ def render_sidebar() -> dict[str, Any]:
             max_value=config.MAX_TOP_K,
             value=config.DEFAULT_TOP_K,
             step=1,
-            help="How many of the most similar chunks are sent to Gemini as context. Applies to the next question.",
+            help="How many of the most similar chunks are sent to NVIDIA as context. Applies to the next question.",
         )
         temperature = st.slider(
             "Temperature",
@@ -496,7 +496,7 @@ def render_sidebar() -> dict[str, Any]:
             max_value=config.MAX_OUTPUT_TOKENS,
             value=config.DEFAULT_MAX_OUTPUT_TOKENS,
             step=50,
-            help="Maximum length of Gemini's answer. Raise it if 3 profile-matched schemes get cut off.",
+            help="Maximum length of NVIDIA's answer. Raise it if 3 profile-matched schemes get cut off.",
         )
 
         with st.expander("⚙️ Advanced settings"):
@@ -505,7 +505,7 @@ def render_sidebar() -> dict[str, Any]:
                 options=list(config.EMBEDDING_BACKENDS.keys()),
                 format_func=lambda key: config.EMBEDDING_BACKENDS[key],
                 key="embedding_backend",
-                help="Changing this re-indexes the uploaded PDF. Gemini is recommended on Streamlit Cloud.",
+                help="Changing this re-indexes the uploaded PDF. NVIDIA is recommended on Streamlit Cloud.",
             )
             model_keys = list(config.CHAT_MODELS.keys())
             default_index = (
@@ -631,16 +631,16 @@ def render_onboarding(policy_error: str | None = None) -> None:
         '<div class="step"><div class="step-num">1</div><div><b>Single PDF</b>'
         f'<div>Only {config.ALLOWED_PDF_FILENAME} is read. PyMuPDF keeps every page number.</div></div></div>'
         '<div class="step"><div class="step-num">2</div><div><b>Chunk + Embed</b>'
-        '<div>500-character chunks with 50 overlap become Gemini embeddings in ChromaDB.</div></div></div>'
+        '<div>500-character chunks with 50 overlap become NVIDIA embeddings in ChromaDB.</div></div></div>'
         '<div class="step"><div class="step-num">3</div><div><b>Ask in Tanglish or English</b>'
-        '<div>Top-K chunks are retrieved and sent to Gemini. Answers stay in one language, with source pages.</div></div></div>'
+        '<div>Top-K chunks are retrieved and sent to NVIDIA. Answers stay in one language, with source pages.</div></div></div>'
         '</div>',
         unsafe_allow_html=True,
     )
     with st.expander("🧠 How does this RAG app work?"):
         st.markdown(
-            "`ALL_SCHEMES_FINAL.pdf` → `PyMuPDF pages` → `Chunks 500/50` → `Gemini embeddings` → "
-            "`ChromaDB (in-memory)` → `Top-K cosine search` → `Gemini LLM` → `Answer + Sources`"
+            "`ALL_SCHEMES_FINAL.pdf` → `PyMuPDF pages` → `Chunks 500/50` → `NVIDIA embeddings` → "
+            "`ChromaDB (in-memory)` → `Top-K cosine search` → `NVIDIA LLM` → `Answer + Sources`"
         )
         st.caption(
             "The LLM receives only the retrieved chunks and answers only from this one PDF. "
@@ -806,7 +806,7 @@ def render_answer_body(record: dict[str, Any]) -> None:
 
     raw = record.get("raw")
     if raw:
-        with st.expander("🧾 Structured response returned by Gemini"):
+        with st.expander("🧾 Structured response returned by NVIDIA"):
             st.json(raw)
 
 
@@ -1028,7 +1028,7 @@ def handle_question(
             effective_top_k = max(top_k, config.PROFILE_MIN_TOP_K)
 
         started = time.perf_counter()
-        with st.spinner("🔎 Document la theduren... (semantic search + Gemini)"):
+        with st.spinner("🔎 Document la theduren... (semantic search + NVIDIA)"):
             try:
                 answer = pipeline.engine.answer(
                     effective_question,
