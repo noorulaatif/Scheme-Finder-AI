@@ -87,12 +87,13 @@ class NVIDIAEmbedder(BaseEmbedder):
             base_url=config.NVIDIA_API_BASE_URL,
         )
 
-    def _embed_batch(self, batch: list[str]) -> list[list[float]]:
+    def _embed_batch(self, batch: list[str], input_type: str = "passage") -> list[list[float]]:
         def call():
             return self._client.embeddings.create(
                 model=self.model_name,
                 input=batch,
                 encoding_format="float",
+                extra_body={"input_type": input_type},
             )
 
         try:
@@ -126,7 +127,7 @@ class NVIDIAEmbedder(BaseEmbedder):
         total = len(texts)
         for start in range(0, total, self.batch_size):
             batch = list(texts[start : start + self.batch_size])
-            vectors.extend(self._embed_batch(batch))
+            vectors.extend(self._embed_batch(batch, input_type="passage"))
             self.last_character_count += sum(len(text) for text in batch)
             if progress_callback:
                 progress_callback(min(start + len(batch), total), total)
@@ -139,7 +140,7 @@ class NVIDIAEmbedder(BaseEmbedder):
     def embed_query(self, text: str) -> list[float]:
         if not text or not text.strip():
             raise EmbeddingError("Kelvi empty ah irukku.")
-        vectors = self._embed_batch([text])
+        vectors = self._embed_batch([text], input_type="query")
         return vectors[0]
 
 

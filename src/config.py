@@ -101,7 +101,7 @@ EMBEDDING_BACKENDS = {
     "sentence-transformers": "Sentence-Transformers (local, optional)",
 }
 NVIDIA_EMBEDDING_MODEL = "nvidia/nemotron-3.5-embed-1b"
-NVIDIA_EMBEDDING_DIM = 4096
+NVIDIA_EMBEDDING_DIM = 2048
 SENTENCE_TRANSFORMER_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
 # NVIDIA embeddings price (free tier on NVIDIA NIM API)
