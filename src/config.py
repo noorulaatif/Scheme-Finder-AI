@@ -72,14 +72,14 @@ DEFAULT_MAX_OUTPUT_TOKENS = 800
 MIN_OUTPUT_TOKENS = 100
 MAX_OUTPUT_TOKENS = 1000
 
-DEFAULT_CHAT_MODEL = "nvidia/nemotron-3-ultra"
+DEFAULT_CHAT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
 
 # Prices are US$ per 1,000,000 tokens (published list prices, used for the
 # in-app estimate only). NVIDIA NIM API offers free tier access.
 # Update these values if NVIDIA changes its pricing.
 CHAT_MODELS: dict[str, dict[str, object]] = {
-    "nvidia/nemotron-3-ultra": {
-        "label": "Nemotron 3 Ultra (recommended)",
+    "nvidia/nemotron-3-ultra-550b-a55b": {
+        "label": "Nemotron 3 Ultra 550B (recommended)",
         "input_usd_per_mtok": 0.00,
         "output_usd_per_mtok": 0.00,
     },
@@ -100,7 +100,7 @@ EMBEDDING_BACKENDS = {
     "nvidia": "NVIDIA NIM embeddings (recommended)",
     "sentence-transformers": "Sentence-Transformers (local, optional)",
 }
-NVIDIA_EMBEDDING_MODEL = "nvidia/nv-embed-v1"
+NVIDIA_EMBEDDING_MODEL = "nvidia/nemotron-3.5-embed-1b"
 NVIDIA_EMBEDDING_DIM = 4096
 SENTENCE_TRANSFORMER_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
