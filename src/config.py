@@ -61,7 +61,7 @@ MIN_EXTRACTED_CHARACTERS = 30
 DEFAULT_TOP_K = 3
 MIN_TOP_K = 1
 MAX_TOP_K = 5
-DEFAULT_SIMILARITY_THRESHOLD = 0.25
+DEFAULT_SIMILARITY_THRESHOLD = 0.15
 MAX_CONTEXT_CHARACTERS = 12_000
 
 # ---------------------------------------------------------------------------
@@ -72,24 +72,27 @@ DEFAULT_MAX_OUTPUT_TOKENS = 800
 MIN_OUTPUT_TOKENS = 100
 MAX_OUTPUT_TOKENS = 1000
 
-DEFAULT_CHAT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
+DEFAULT_CHAT_MODEL = "nvidia/nemotron-3.5-bolt-e4b"
 
 # Prices are US$ per 1,000,000 tokens (published list prices, used for the
 # in-app estimate only). NVIDIA NIM API offers free tier access.
 # Update these values if NVIDIA changes its pricing.
+# NOTE: only models verified live on this API key are listed. Reasoning models
+# (Qwen4, MiniMax) spend the answer budget on reasoning tokens, and the 550B
+# Nemotron Ultra times out on the hosted endpoint, so they are not offered.
 CHAT_MODELS: dict[str, dict[str, object]] = {
-    "nvidia/nemotron-3-ultra-550b-a55b": {
-        "label": "Nemotron 3 Ultra 550B (recommended)",
+    "nvidia/nemotron-3.5-bolt-e4b": {
+        "label": "Nemotron 3.5 Bolt E4B (recommended)",
         "input_usd_per_mtok": 0.00,
         "output_usd_per_mtok": 0.00,
     },
-    "nvidia/llama-3.1-nemotron-70b-instruct": {
-        "label": "Llama 3.1 Nemotron 70B Instruct",
+    "minimaxai/minimax-m3.1-flash": {
+        "label": "MiniMax M3.1 Flash (slower)",
         "input_usd_per_mtok": 0.00,
         "output_usd_per_mtok": 0.00,
     },
-    "meta/llama-3.1-70b-instruct": {
-        "label": "Llama 3.1 70B Instruct",
+    "qwen/qwen4-35b-a3b": {
+        "label": "Qwen4 35B (reasoning, needs more tokens)",
         "input_usd_per_mtok": 0.00,
         "output_usd_per_mtok": 0.00,
     },

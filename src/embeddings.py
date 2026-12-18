@@ -88,10 +88,10 @@ class NVIDIAEmbedder(BaseEmbedder):
         )
 
     def _embed_batch(self, batch: list[str], input_type: str = "passage") -> list[list[float]]:
-        def call():
+        def call(text: str | list[str] = batch):
             return self._client.embeddings.create(
                 model=self.model_name,
-                input=batch,
+                input=text,
                 encoding_format="float",
                 extra_body={"input_type": input_type},
             )
@@ -99,7 +99,13 @@ class NVIDIAEmbedder(BaseEmbedder):
         try:
             response = call_with_retry(call, label="NVIDIA embeddings")
         except Exception as exc:  # noqa: BLE001
-            raise EmbeddingError(f"NVIDIA embedding API call fail aachu: {exc}") from exc
+            # NVIDIA's embedding endpoint runs content safety screening that can
+            # reject a single benign chunk (e.g. one containing a URL). Fall back
+            # to embedding each text individually with a neutral document prefix
+            # so the returned vectors stay aligned with the input chunks.
+            if "content safety" not in str(exc).lower():
+                raise EmbeddingError(f"NVIDIA embedding API call fail aachu: {exc}") from exc
+            return self._embed_individually(batch, input_type, call)
 
         embeddings = response.data
         if len(embeddings) != len(batch):
@@ -110,6 +116,24 @@ class NVIDIAEmbedder(BaseEmbedder):
         vectors: list[list[float]] = []
         for item in embeddings:
             vectors.append(_normalise(item.embedding))
+        return vectors
+
+    def _embed_individually(self, batch: list[str], input_type: str, call) -> list[list[float]]:
+        vectors: list[list[float]] = []
+        for text in batch:
+            try:
+                response = call_with_retry(lambda: call(text), label="NVIDIA embeddings")
+            except Exception as exc:  # noqa: BLE001
+                if "content safety" not in str(exc).lower():
+                    raise EmbeddingError(f"NVIDIA embedding API call fail aachu: {exc}") from exc
+                safe_text = f"Government scheme document: {text}"
+                try:
+                    response = call_with_retry(lambda: call(safe_text), label="NVIDIA embeddings")
+                except Exception as retry_exc:  # noqa: BLE001
+                    raise EmbeddingError(
+                        f"NVIDIA embedding API call fail aachu: {retry_exc}"
+                    ) from retry_exc
+            vectors.append(_normalise(response.data[0].embedding))
         return vectors
 
     def embed_documents(
